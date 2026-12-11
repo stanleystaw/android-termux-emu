@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# Records the emulator screen in 9:16 (720x1280) while the Termux tutorial is performed for real:
+# Chrome -> Google search -> termux.dev -> GitHub release -> APK download -> install -> Termux commands.
+# Each step starts with its voice-over (audio/nNN.wav) and lasts at least as long as that voice-over.
+set -uo pipefail
+
+REC=rec
+rm -rf "$REC"; mkdir -p "$REC"
+LOG="$REC/log.txt"
+log() { echo "[$(date +%T)] $*" | tee -a "$LOG"; }
+dur() { python3 -c "import wave; w=wave.open('audio/n$1.wav'); print(w.getnframes()/w.getframerate())"; }
+
+# ---- device setup -------------------------------------------------------------------------
+adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done
+adb shell input keyevent 82 || true
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 0
+# Portrait 9:16 display (1080x1920) so the whole interface is visible at its natural format.
+adb shell wm size 1080x1920
+adb shell wm density 420
+# Allow Chrome (and the file manager) to hand APKs to the package installer.
+for p in com.android.chrome com.google.android.documentsui com.android.documentsui; do
+  adb shell appops set "$p" REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1 || true
+done
+adb shell input keyevent 3
+log "device ready: $(adb shell wm size | tr -d '\r') $(adb shell wm density | tr -d '\r')"
+
+# ---- screen recording in 180 s segments (screenrecord's maximum) --------------------------
+echo "$(date +%s.%N)" > "$REC/t0.txt"
+(
+  i=0
+  while [ ! -f "$REC/STOP" ]; do
+    echo "$(date +%s.%N) $i" >> "$REC/segments.txt"
+    adb shell screenrecord --size 720x1280 --bit-rate 6000000 --time-limit 180 "/sdcard/seg$i.mp4"
+    i=$((i + 1))
+    sleep 1
+  done
+) &
+sleep 3
+
+# ---- helpers ------------------------------------------------------------------------------
+tap() { python3 scripts/tap.py "$@" >> "$LOG" 2>&1; }
+typ() { adb shell "input text '$(printf '%s' "$1" | sed 's/ /%s/g')'"; sleep 1; }
+enter() { adb shell input keyevent 66; sleep 1; }
+urlbar() { tap 10 'url_bar' 'Rechercher ou saisir' 'Search or type' || log "  url bar not found"; }
+
+STEP_LOG="$REC/steps.txt"
+step() { # step NN label action_function
+  local n=$1 label=$2 action=$3
+  local start; start=$(date +%s.%N)
+  echo "$start $n $label" >> "$STEP_LOG"
+  log "step $n: $label"
+  "$action" || log "  warning: $action returned non-zero"
+  adb exec-out screencap -p > "$REC/step_$n.png" 2>/dev/null || true
+  local now; now=$(date +%s.%N)
+  local rem; rem=$(python3 -c "print(max(0.0, $(dur "$n") - ($now - $start)))")
+  sleep "$rem"
+}
+
+# ---- scenes -------------------------------------------------------------------------------
+a01() { sleep 2; }
+
+a02() { # Chrome + Google search
+  monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  sleep 6
+  tap 8 'Accepter et continuer' 'Accept & continue' 'Accept and continue'
+  tap 6 'Non merci' 'No thanks'
+  urlbar
+  typ "https://www.google.com/search?q=termux"
+  enter
+  sleep 6
+  tap 6 'Tout accepter' 'Accept all' "J'accepte" 'I agree'
+  sleep 3
+}
+
+a03() { # open the official site, then GitHub
+  tap 25 'termux\.dev'
+  sleep 6
+  if ! tap 15 '^GitHub$' 'GitHub'; then
+    urlbar; typ "https://github.com/termux/termux-app"; enter
+  fi
+  sleep 6
+}
+
+a04() { # releases page -> universal APK -> download
+  urlbar
+  typ "https://github.com/termux/termux-app/releases/latest"
+  enter
+  sleep 8
+  tap 15 '^Assets' 'Assets'
+  sleep 2
+  tap 20 'universal\.apk'
+  for _ in $(seq 1 60); do
+    adb shell ls /sdcard/Download 2>/dev/null | tr -d '\r' | grep -q 'universal' && break
+    sleep 3
+  done
+  log "  downloads: $(adb shell ls /sdcard/Download 2>/dev/null | tr -d '\r' | grep universal | tr '\n' ' ')"
+  sleep 2
+}
+
+a05() { # install the downloaded APK from chrome://downloads
+  urlbar
+  typ "chrome://downloads"
+  enter
+  sleep 4
+  tap 15 'universal'
+  tap 25 '^Installer$' '^Install$'
+  sleep 6
+  tap 8 '^Ouvrir$' '^Open$' '^Terminé$' '^Done$'
+  if ! adb shell pm path com.termux 2>/dev/null | tr -d '\r' | grep -q '^package:'; then
+    f=$(adb shell ls /sdcard/Download 2>/dev/null | tr -d '\r' | grep universal | head -1)
+    log "  fallback: installing /sdcard/Download/$f with pm"
+    adb shell pm install -r "/sdcard/Download/$f" | tee -a "$LOG"
+  fi
+  sleep 2
+}
+
+a06() { # open Termux and let it set up
+  monkey -p com.termux -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  sleep 30
+}
+
+a07() { # pkg update, then pkg install git
+  typ "pkg update -y"; enter; sleep 60
+  typ "pkg install -y git"; enter; sleep 60
+}
+
+a08() { # pwd and ls
+  typ "pwd"; enter; sleep 3
+  typ "ls"; enter; sleep 4
+}
+
+a09() { # storage permission
+  typ "termux-setup-storage"; enter; sleep 3
+  tap 15 '^ALLOW$' '^Autoriser$' '^Allow$'
+  sleep 3
+  typ "ls storage"; enter; sleep 4
+}
+
+a10() { sleep 2; }
+
+step 01 intro a01
+step 02 chrome-google a02
+step 03 termux-site a03
+step 04 github-download a04
+step 05 install a05
+step 06 open-termux a06
+step 07 pkg-commands a07
+step 08 pwd-ls a08
+step 09 storage a09
+step 10 end a10
+
+# ---- stop recording and collect segments -------------------------------------------------
+touch "$REC/STOP"
+adb shell 'kill -2 $(pidof screenrecord)' >/dev/null 2>&1 || true
+wait
+for f in $(adb shell ls /sdcard 2>/dev/null | tr -d '\r' | grep -E '^seg[0-9]+\.mp4$'); do
+  adb pull "/sdcard/$f" "$REC/" >/dev/null 2>&1 && log "pulled $f"
+done
+cat "$REC/segments.txt" >> "$LOG"
+log "done"
+exit 0
