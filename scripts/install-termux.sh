@@ -29,17 +29,23 @@ if ! adb install -r termux.apk | tee -a "$RESULT" | grep -q "Success"; then
   exit 1
 fi
 
-adb shell monkey -p com.termux -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-sleep 20
+adb shell monkey -p com.termux -c android.intent.category.LAUNCHER 1 2>&1 | tr -d '\r' | tee -a "$RESULT"
+sleep 30
 
-if adb shell pm list packages | tr -d '\r' | grep -q "package:com.termux$"; then
-  log "OK: com.termux is installed"
-else
-  log "FAIL: com.termux not found in package list"
-  exit 1
-fi
+log "--- pm list packages (termux / third-party) ---"
+adb shell pm list packages -3 | tr -d '\r' | tee -a "$RESULT"
+adb shell pm list packages | tr -d '\r' | grep -i termux | tee -a "$RESULT" || true
+log "--- pm path com.termux ---"
+adb shell pm path com.termux 2>&1 | tr -d '\r' | tee -a "$RESULT"
+log "--- dumpsys package com.termux (head) ---"
+adb shell dumpsys package com.termux 2>&1 | tr -d '\r' | head -20 | tee -a "$RESULT"
 
-adb shell dumpsys package com.termux | tr -d '\r' | grep -m1 "versionName" | tee -a "$RESULT"
 adb exec-out screencap -p > screenshot.png
 log "Screenshot saved to screenshot.png"
-exit 0
+
+if adb shell pm path com.termux 2>/dev/null | tr -d '\r' | grep -q "^package:"; then
+  log "OK: com.termux is installed"
+  exit 0
+fi
+log "FAIL: com.termux not installed"
+exit 1
