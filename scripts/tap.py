@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Tap the first on-screen element whose text, content-desc or resource-id matches a pattern.
 
-Usage: [SCROLL=n] tap.py TIMEOUT_SECONDS PATTERN [PATTERN ...]
-Exit 0 if something was tapped, 1 if nothing matched before the timeout.
+Usage: [SCROLL=n] [NOTAP=1] tap.py TIMEOUT_SECONDS PATTERN [PATTERN ...]
+Exit 0 if something was tapped (or, with NOTAP=1, if something matched and is on screen), 1 if nothing matched before the timeout.
+Only elements fully inside the screen (1080x1920) are considered.
 Patterns are regular expressions, case-insensitive; earlier patterns have priority.
 SCROLL=n swipes the page up to n times while nothing matches (for content below the fold).
 """
@@ -45,10 +46,14 @@ def main():
                     if not any(f and p.search(f) for f in fields):
                         continue
                     x, y, ok = center(node.get("bounds"))
-                    if not ok or y < 0:
+                    x1, y1, x2, y2 = map(int, re.findall(r"\\d+", node.get("bounds")))
+                    if not ok or y1 < 0 or y2 > 1920:
                         continue
-                    subprocess.run(["adb", "shell", "input", "tap", str(x), str(y)])
                     label = next((f for f in fields if f), "")
+                    if os.environ.get("NOTAP"):
+                        print(f"visible '{p.pattern}' at {x},{y}: {label[:60]}")
+                        return 0
+                    subprocess.run(["adb", "shell", "input", "tap", str(x), str(y)])
                     print(f"tapped '{p.pattern}' at {x},{y}: {label[:60]}")
                     return 0
         if time.time() > end:

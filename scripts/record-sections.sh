@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Termux tutorial, recorded section by section.
 # Each section is one screen recording (720x1280, 9:16) paired with one narration clip in audio-v2/.
+# Each section lasts exactly its slot (seconds), so the voice-over never waits on a silent screen.
 # Set-up steps (Chrome first run, Termux first launch) happen off camera, before the sections.
 set -uo pipefail
 
@@ -51,12 +52,12 @@ urlbar() { # Chrome hides its address bar while the page is scrolled: scroll to 
 }
 open_chrome() {
   adb shell am start -n com.android.chrome/com.google.android.apps.chrome.Main >> "$LOG" 2>&1
-  sleep 4
+  sleep 2
   focus_is com.android.chrome || log "  WARNING chrome not in focus"
 }
 open_termux() {
   adb shell monkey -p com.termux -c android.intent.category.LAUNCHER 1 >> "$LOG" 2>&1
-  sleep 3
+  sleep 2
   focus_is com.termux || log "  WARNING termux not in focus"
 }
 
@@ -99,67 +100,67 @@ rec_stop() { # $1 = section id
   sleep 1
   adb pull /sdcard/rec.mp4 "$REC/$1.mp4" >/dev/null 2>&1 && log "  saved $1.mp4" || log "  no recording for $1"
 }
-section() { # $1 = section id, $2 = action function
-  local id=$1 action=$2
+section() { # $1 = section id, $2 = action function, $3 = slot in seconds (fixed length)
+  local id=$1 action=$2 slot=$3
   local t0; t0=$(date +%s.%N)
-  log "section $id"
+  log "section $id (slot ${slot}s, voice $(dur "$id")s)"
   rec_start
   "$action" || log "  warning: $action returned non-zero"
-  # keep the screen until the voice-over of this section is finished
   local now; now=$(date +%s.%N)
-  sleep "$(python3 -c "print(max(0.0, $(dur "$id") - ($now - $t0)))")"
+  sleep "$(python3 -c "print(max(0.0, $slot - ($now - $t0)))")"
   rec_stop "$id"
 }
 
 # ---- scenes -----------------------------------------------------------------------------
 a01() { adb shell input keyevent 3; }
 
-a02() { # Google search for Termux
+a02() { # Chrome search bar: search for Termux, show the results page
   open_chrome
   urlbar
   typ "termux"
   enter
-  sleep 5
+  NOTAP=1 tap 10 'Termux - Apps on Google Play' 'termux.dev' 'Termux'
+  sleep 2
 }
 
-a03() { # type the repository address once
+a03() { # type the repository address once, wait for the page to render
   urlbar
   typ "https://github.com/termux/termux-app"
   enter
-  sleep 6
+  NOTAP=1 tap 15 'termux-app' 'Code'
+  sleep 2
 }
 
-a04() { # releases page: show the universal APK in the Assets list
+a04() { # releases page: expand Assets, show the universal APK (no download)
   urlbar
   typ "https://github.com/termux/termux-app/releases/latest"
   enter
-  sleep 8
-  SCROLL=6 tap 20 '^Assets' 'Assets'
-  sleep 1
-  for _ in 1 2 3; do adb shell input swipe 540 1500 540 900 400; sleep 1.2; done
-  SCROLL=6 tap 20 'universal\.apk'
+  NOTAP=1 tap 20 'Assets'
+  SCROLL=6 tap 10 '^Assets'
+  NOTAP=1 SCROLL=6 tap 12 'universal\.apk'
+  sleep 2
 }
 
-a05() { # Downloads -> open the APK -> install
+a05() { # Downloads -> open the APK -> install (the APK was copied to Downloads by ensure_apk)
   adb shell am start -a android.intent.action.VIEW_DOWNLOADS >> "$LOG" 2>&1
-  sleep 3
-  SCROLL=2 tap 15 'universal' 'termux-app'
-  tap 25 '^Installer$' '^Install$'
-  sleep 4
-  tap 10 '^Ouvrir$' '^Open$' '^Terminé$' '^Done$'
+  sleep 2
+  SCROLL=2 tap 10 'termux-app' 'universal'
+  tap 15 '^Installer$' '^Install$'
+  tap 25 '^Terminé$' '^Done$' '^Ouvrir$' '^Open$'
+  sleep 2
 }
 
 a06() { # Termux: pwd, ls
   open_termux
   sleep 2
-  typ "pwd"; enter; sleep 3
-  typ "ls"; enter; sleep 3
+  typ "pwd"; enter; sleep 2
+  typ "ls"; enter; sleep 2
 }
 
-a07() { # Termux: storage permission
-  typ "termux-setup-storage"; enter; sleep 3
+a07() { # Termux: storage permission, then the shared folders
+  typ "termux-setup-storage"; enter; sleep 2
   tap 12 '^ALLOW$' '^Autoriser$' '^Allow$'
-  sleep 3
+  sleep 2
   typ "ls storage"; enter; sleep 3
 }
 
@@ -167,17 +168,17 @@ a08() { sleep 1; } # end card: keep the Termux prompt on screen
 
 # ---- run ---------------------------------------------------------------------------------
 prewarm_chrome
-section s01 a01
-section s02 a02
-section s03 a03
-section s04 a04
+section s01 a01 8
+section s02 a02 12
+section s03 a03 10
+section s04 a04 22
 ensure_apk
-section s05 a05
+section s05 a05 16
 ensure_termux
 prewarm_termux
-section s06 a06
-section s07 a07
-section s08 a08
+section s06 a06 12
+section s07 a07 22
+section s08 a08 8
 
 touch "$REC/DONE"
 log "done"
