@@ -25,7 +25,7 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-boot-timeout: 900
-          script: bash scripts/record-termux.sh
+          script: bash scripts/record-sections.sh
 
       - name: Upload recording
         if: always()
