@@ -103,7 +103,10 @@ a02() { # Chrome + Google search
 }
 
 a03() { # open the official GitHub repository from the results
-  tap 25 'Termux - a terminal emulator' 'terminal emulator application'
+  if ! tap 25 'Termux - a terminal emulator' 'terminal emulator application' 'github\.com.*termux'; then
+    log "  GitHub result not found, opening the repository address"
+    urlbar; typ "https://github.com/termux/termux-app"; enter
+  fi
   sleep 6
 }
 
@@ -115,7 +118,12 @@ a04() { # releases page -> universal APK -> download
   sleep 8
   SCROLL=6 tap 20 '^Assets' 'Assets'
   sleep 2
-  SCROLL=8 tap 25 'universal\.apk'
+  if ! SCROLL=8 tap 25 'universal\.apk'; then
+    log "  APK link not tapped, opening the APK address directly"
+    urlbar
+    typ "https://github.com/termux/termux-app/releases/download/v0.118.3/termux-app_v0.118.3+github-debug_universal.apk"
+    enter
+  fi
   for _ in $(seq 1 60); do
     adb shell ls /sdcard/Download 2>/dev/null | tr -d '\r' | grep -q 'universal' && break
     sleep 3
