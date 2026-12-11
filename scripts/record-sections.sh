@@ -69,15 +69,6 @@ prewarm_chrome() { # accept Chrome's first-run screens so they never reach the v
   sleep 2
   adb shell input keyevent 3; sleep 2
 }
-prewarm_releases() { # off camera: load the releases page once so the recorded visit comes from the cache
-  open_chrome
-  urlbar
-  typ "https://github.com/termux/termux-app/releases/latest"
-  enter
-  NOTAP=1 tap 150 'Latest' || log "  releases page not loaded off camera"
-  sleep 3
-  adb shell input keyevent 3; sleep 2
-}
 ensure_apk() { # if the browser did not download the APK, put the official file in Downloads
   if ! adb shell ls /sdcard/Download 2>/dev/null | tr -d '\r' | grep -q universal; then
     adb push termux.apk /sdcard/Download/termux-app_universal.apk >> "$LOG" 2>&1 \
@@ -140,12 +131,8 @@ a03() { # type the repository address once, wait for the page to render
   sleep 2
 }
 
-a04() { # releases page: the page of the latest release, shown without any download
-  urlbar
-  typ "https://github.com/termux/termux-app/releases/latest"
-  enter
-  NOTAP=1 tap 18 'Latest'
-  sleep 2
+a04() { # repository page stays on screen: the latest version is in the Releases tab (not opened, no download)
+  sleep 12
 }
 
 a05() { # Termux is installed off camera: open it
@@ -171,11 +158,10 @@ a08() { sleep 1; } # end card: keep the Termux prompt on screen
 
 # ---- run ---------------------------------------------------------------------------------
 prewarm_chrome
-prewarm_releases
 section s01 a01 7
 section s02 a02 12
 section s03 a03 10
-section s04 a04 30
+section s04 a04 15
 # install the APK off camera (no download in the video): official file pushed, then installed with adb
 ensure_apk
 ensure_termux
