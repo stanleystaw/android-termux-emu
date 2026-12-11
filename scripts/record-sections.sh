@@ -117,7 +117,7 @@ a01() { adb shell input keyevent 3; }
 a02() { # Google search for Termux
   open_chrome
   urlbar
-  typ "https://www.google.com/search?q=termux"
+  typ "termux"
   enter
   sleep 5
 }
