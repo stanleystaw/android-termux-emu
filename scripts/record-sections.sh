@@ -136,17 +136,23 @@ a04() { # releases page: expand Assets, show the universal APK (no download)
   typ "https://github.com/termux/termux-app/releases/latest"
   enter
   NOTAP=1 tap 20 'Assets'
-  SCROLL=6 tap 10 '^Assets'
-  NOTAP=1 SCROLL=6 tap 12 'universal\.apk'
+  SCROLL=5 tap 10 '^Assets'
+  sleep 3
+  SCROLL=4 NOTAP=1 tap 25 'universal\.apk'
   sleep 2
 }
 
 a05() { # Downloads -> open the APK -> install (the APK was copied to Downloads by ensure_apk)
   adb shell am start -a android.intent.action.VIEW_DOWNLOADS >> "$LOG" 2>&1
   sleep 2
-  SCROLL=2 tap 10 'termux-app' 'universal'
-  tap 15 '^Installer$' '^Install$'
-  tap 25 '^Terminé$' '^Done$' '^Ouvrir$' '^Open$'
+  SCROLL=2 tap 6 'termux-app' 'universal'
+  if ! tap 8 '^Installer$' '^Install$'; then
+    # fallback: open the same file with its package-installer intent, so the install screen is still shown
+    adb shell am start -a android.intent.action.VIEW -d file:///sdcard/Download/termux-app_universal.apk -t application/vnd.android.package-archive >> "$LOG" 2>&1
+    sleep 2
+    tap 15 '^Installer$' '^Install$'
+  fi
+  tap 12 '^Terminé$' '^Done$' '^Ouvrir$' '^Open$'
   sleep 2
 }
 
@@ -168,17 +174,17 @@ a08() { sleep 1; } # end card: keep the Termux prompt on screen
 
 # ---- run ---------------------------------------------------------------------------------
 prewarm_chrome
-section s01 a01 8
+section s01 a01 7
 section s02 a02 12
 section s03 a03 10
-section s04 a04 22
+section s04 a04 30
 ensure_apk
-section s05 a05 16
+section s05 a05 18
 ensure_termux
 prewarm_termux
 section s06 a06 12
-section s07 a07 22
-section s08 a08 8
+section s07 a07 20
+section s08 a08 7
 
 touch "$REC/DONE"
 log "done"
