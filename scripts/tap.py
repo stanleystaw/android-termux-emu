@@ -46,7 +46,7 @@ def main():
                     if not any(f and p.search(f) for f in fields):
                         continue
                     x, y, ok = center(node.get("bounds"))
-                    x1, y1, x2, y2 = map(int, re.findall(r"\\d+", node.get("bounds")))
+                    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                     if not ok or y1 < 0 or y2 > 1920:
                         continue
                     label = next((f for f in fields if f), "")
