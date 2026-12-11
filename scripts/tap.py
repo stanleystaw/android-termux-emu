@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Tap the first on-screen element whose text, content-desc or resource-id matches a pattern.
 
-Usage: tap.py TIMEOUT_SECONDS PATTERN [PATTERN ...]
+Usage: [SCROLL=n] tap.py TIMEOUT_SECONDS PATTERN [PATTERN ...]
 Exit 0 if something was tapped, 1 if nothing matched before the timeout.
 Patterns are regular expressions, case-insensitive; earlier patterns have priority.
+SCROLL=n swipes the page up to n times while nothing matches (for content below the fold).
 """
+import os
 import re
 import subprocess
 import sys
@@ -31,6 +33,7 @@ def center(bounds):
 def main():
     timeout = float(sys.argv[1])
     pats = [re.compile(p, re.I) for p in sys.argv[2:]]
+    scrolls = int(os.environ.get("SCROLL", "0"))
     end = time.time() + timeout
     while True:
         root = dump()
@@ -42,7 +45,7 @@ def main():
                     if not any(f and p.search(f) for f in fields):
                         continue
                     x, y, ok = center(node.get("bounds"))
-                    if not ok:
+                    if not ok or y < 0:
                         continue
                     subprocess.run(["adb", "shell", "input", "tap", str(x), str(y)])
                     label = next((f for f in fields if f), "")
@@ -51,6 +54,11 @@ def main():
         if time.time() > end:
             print(f"no match for {sys.argv[2:]}")
             return 1
+        if scrolls > 0:
+            scrolls -= 1
+            subprocess.run(["adb", "shell", "input", "swipe", "540", "1500", "540", "700", "400"])
+            time.sleep(1)
+            continue
         time.sleep(1.5)
 
 

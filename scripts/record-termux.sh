@@ -58,7 +58,7 @@ urlbar() { tap 10 'url_bar' 'Rechercher ou saisir' 'Search or type' || log "  ur
 open_chrome() {
   adb shell input keyevent 3; sleep 2
   adb shell am start -n com.android.chrome/com.google.android.apps.chrome.Main >> "$LOG" 2>&1 || \
-    monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1 >> "$LOG" 2>&1
+    adb shell monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1 >> "$LOG" 2>&1
   sleep 6
   if ! focus_is com.android.chrome; then
     log "  chrome not in focus after launch, tapping its icon"
@@ -69,7 +69,7 @@ open_chrome() {
 }
 
 open_termux() {
-  monkey -p com.termux -c android.intent.category.LAUNCHER 1 >> "$LOG" 2>&1
+  adb shell monkey -p com.termux -c android.intent.category.LAUNCHER 1 >> "$LOG" 2>&1
   sleep 4
   focus_is com.termux && log "  termux in focus" || log "  WARNING termux not in focus: $(adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep mCurrentFocus)"
 }
@@ -103,7 +103,7 @@ a02() { # Chrome + Google search
 }
 
 a03() { # open the official GitHub repository from the results
-  tap 25 '^Termux - ' 'github\.com.*termux'
+  tap 25 'Termux - a terminal emulator' 'terminal emulator application'
   sleep 6
 }
 
@@ -113,9 +113,9 @@ a04() { # releases page -> universal APK -> download
   typ "https://github.com/termux/termux-app/releases/latest"
   enter
   sleep 8
-  tap 15 '^Assets' 'Assets'
+  SCROLL=6 tap 20 '^Assets' 'Assets'
   sleep 2
-  tap 20 'universal\.apk'
+  SCROLL=8 tap 25 'universal\.apk'
   for _ in $(seq 1 60); do
     adb shell ls /sdcard/Download 2>/dev/null | tr -d '\r' | grep -q 'universal' && break
     sleep 3
@@ -126,11 +126,9 @@ a04() { # releases page -> universal APK -> download
 
 a05() { # install the downloaded APK from chrome://downloads
   focus_is com.android.chrome || open_chrome
-  urlbar
-  typ "chrome://downloads"
-  enter
+  adb shell am start -a android.intent.action.VIEW_DOWNLOADS >> "$LOG" 2>&1
   sleep 4
-  tap 15 'universal'
+  SCROLL=3 tap 15 'universal'
   tap 25 '^Installer$' '^Install$'
   sleep 6
   tap 8 '^Ouvrir$' '^Open$' '^Terminé$' '^Done$'
