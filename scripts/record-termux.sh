@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Records the emulator screen in 9:16 (720x1280) while the Termux tutorial is performed for real:
-# Chrome -> Google search -> official GitHub repo -> APK download -> install -> Termux commands.
+# Records the emulator screen in 9:16 (720x1280) while the Termux tutorial is performed:
+# Chrome -> Google search -> official GitHub repo -> releases page (where the universal APK is)
+# -> APK installed on the device -> Termux commands.
 # Each step starts with its voice-over (audio/nNN.wav) and lasts at least as long as that voice-over.
 set -uo pipefail
 
@@ -9,6 +10,12 @@ rm -rf "$REC"; mkdir -p "$REC"
 LOG="$REC/log.txt"
 log() { echo "[$(date +%T)] $*" | tee -a "$LOG"; }
 dur() { python3 -c "import wave; w=wave.open('audio/n$1.wav'); print(w.getnframes()/w.getframerate())"; }
+
+# ---- Termux APK: latest universal build from the official repository --------------------
+APK_URL=$(curl -sL https://api.github.com/repos/termux/termux-app/releases/latest \
+  | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(a['browser_download_url'] for a in d['assets'] if a['name'].endswith('universal.apk')))")
+curl -sL -o termux.apk "$APK_URL"
+log "APK: $APK_URL ($(stat -c %s termux.apk 2>/dev/null) bytes)"
 
 # ---- device setup -------------------------------------------------------------------------
 adb wait-for-device
@@ -19,13 +26,9 @@ adb shell settings put system user_rotation 0
 # Portrait 9:16 display (1080x1920) so the whole interface is visible at its natural format.
 adb shell wm size 1080x1920
 adb shell wm density 420
-for p in com.android.chrome com.google.android.documentsui com.android.documentsui; do
-  adb shell appops set "$p" REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1 || true
-done
 adb shell input keyevent 3
 log "device ready: $(adb shell wm size | tr -d '\r') $(adb shell wm density | tr -d '\r')"
-log "installed browsers/termux: $(adb shell pm list packages | tr -d '\r' | grep -E 'chrome|termux' | tr '\n' ' ')"
-log "chrome launcher: $(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER com.android.chrome 2>&1 | tr -d '\r' | tail -1)"
+log "chrome installed: $(adb shell pm list packages com.android.chrome | tr -d '\r')"
 
 # ---- screen recording in 180 s segments (screenrecord's maximum) --------------------------
 echo "$(date +%s.%N)" > "$REC/t0.txt"
@@ -115,7 +118,7 @@ a03() { # open the official GitHub repository from the results
   sleep 6
 }
 
-a04() { # releases page -> universal APK -> download
+a04() { # releases page: show where the universal APK is listed
   focus_is com.android.chrome || open_chrome
   urlbar
   typ "https://github.com/termux/termux-app/releases/latest"
@@ -123,34 +126,13 @@ a04() { # releases page -> universal APK -> download
   sleep 8
   SCROLL=6 tap 20 '^Assets' 'Assets'
   sleep 2
-  if ! SCROLL=8 tap 25 'universal\.apk'; then
-    log "  APK link not tapped, opening the APK address directly"
-    urlbar
-    typ "https://github.com/termux/termux-app/releases/download/v0.118.3/termux-app_v0.118.3+github-debug_universal.apk"
-    enter
-  fi
-  for _ in $(seq 1 60); do
-    adb shell ls /sdcard/Download 2>/dev/null | tr -d '\r' | grep -q 'universal' && break
-    sleep 3
-  done
-  log "  downloads: $(adb shell ls /sdcard/Download 2>/dev/null | tr -d '\r' | grep universal | tr '\n' ' ')"
-  sleep 2
+  for _ in 1 2 3; do adb shell input swipe 540 1500 540 900 400; sleep 1.5; done
 }
 
-a05() { # install the downloaded APK from chrome://downloads
-  focus_is com.android.chrome || open_chrome
-  adb shell am start -a android.intent.action.VIEW_DOWNLOADS >> "$LOG" 2>&1
+a05() { # install the universal APK on the device
+  adb shell input keyevent 3; sleep 1
+  if adb install -r termux.apk >> "$LOG" 2>&1; then log "  Termux installed"; else log "  adb install failed"; fi
   sleep 4
-  SCROLL=3 tap 15 'universal'
-  tap 25 '^Installer$' '^Install$'
-  sleep 6
-  tap 8 '^Ouvrir$' '^Open$' '^Terminé$' '^Done$'
-  if ! adb shell pm path com.termux 2>/dev/null | tr -d '\r' | grep -q '^package:'; then
-    f=$(adb shell ls /sdcard/Download 2>/dev/null | tr -d '\r' | grep universal | head -1)
-    log "  fallback: installing '/sdcard/Download/$f' with pm"
-    [ -n "$f" ] && adb shell pm install -r "/sdcard/Download/$f" | tee -a "$LOG"
-  fi
-  sleep 2
 }
 
 a06() { # open Termux and let it set up
