@@ -154,7 +154,10 @@ a07() { # Termux: storage permission, then the shared folders
   typ "ls storage"; enter; sleep 3
 }
 
-a08() { sleep 1; } # end card: keep the Termux prompt on screen
+a08() { # validate ls storage (Enter) and show the shared folders
+  adb shell input keyevent 66
+  sleep 4
+}
 
 # ---- run ---------------------------------------------------------------------------------
 prewarm_chrome
