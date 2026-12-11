@@ -53,7 +53,12 @@ typ() { # type in small chunks: fast typing makes Chrome and Termux drop charact
 }
 enter() { adb shell input keyevent 66; sleep 1; }
 focus_is() { adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep mCurrentFocus | grep -qi "$1"; }
-urlbar() { tap 10 'url_bar' 'Rechercher ou saisir' 'Search or type' || log "  url bar not found"; }
+urlbar() { # Chrome hides its address bar while the page is scrolled down: scroll to the top first
+  if ! tap 4 'url_bar' 'Rechercher ou saisir' 'Search or type'; then
+    for _ in 1 2 3; do adb shell input swipe 540 500 540 1500 200; sleep 0.6; done
+    tap 8 'url_bar' 'Rechercher ou saisir' 'Search or type' || log "  url bar not found"
+  fi
+}
 
 open_chrome() {
   adb shell input keyevent 3; sleep 2
