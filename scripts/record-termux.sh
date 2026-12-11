@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Records the emulator screen in 9:16 (720x1280) while the Termux tutorial is performed for real:
-# Chrome -> Google search -> termux.dev -> GitHub release -> APK download -> install -> Termux commands.
+# Chrome -> Google search -> official GitHub repo -> APK download -> install -> Termux commands.
 # Each step starts with its voice-over (audio/nNN.wav) and lasts at least as long as that voice-over.
 set -uo pipefail
 
@@ -19,12 +19,13 @@ adb shell settings put system user_rotation 0
 # Portrait 9:16 display (1080x1920) so the whole interface is visible at its natural format.
 adb shell wm size 1080x1920
 adb shell wm density 420
-# Allow Chrome (and the file manager) to hand APKs to the package installer.
 for p in com.android.chrome com.google.android.documentsui com.android.documentsui; do
   adb shell appops set "$p" REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1 || true
 done
 adb shell input keyevent 3
 log "device ready: $(adb shell wm size | tr -d '\r') $(adb shell wm density | tr -d '\r')"
+log "installed browsers/termux: $(adb shell pm list packages | tr -d '\r' | grep -E 'chrome|termux' | tr '\n' ' ')"
+log "chrome launcher: $(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER com.android.chrome 2>&1 | tr -d '\r' | tail -1)"
 
 # ---- screen recording in 180 s segments (screenrecord's maximum) --------------------------
 echo "$(date +%s.%N)" > "$REC/t0.txt"
@@ -43,7 +44,28 @@ sleep 3
 tap() { python3 scripts/tap.py "$@" >> "$LOG" 2>&1; }
 typ() { adb shell "input text '$(printf '%s' "$1" | sed 's/ /%s/g')'"; sleep 1; }
 enter() { adb shell input keyevent 66; sleep 1; }
+focus_is() { adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep mCurrentFocus | grep -qi "$1"; }
 urlbar() { tap 10 'url_bar' 'Rechercher ou saisir' 'Search or type' || log "  url bar not found"; }
+
+open_chrome() {
+  adb shell input keyevent 3; sleep 2
+  adb shell am start -n com.android.chrome/com.google.android.apps.chrome.Main >> "$LOG" 2>&1 || \
+    monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1 >> "$LOG" 2>&1
+  sleep 6
+  if ! focus_is com.android.chrome; then
+    log "  chrome not in focus after launch, tapping its icon"
+    tap 10 '^Chrome$' 'Chrome'
+    sleep 6
+  fi
+  focus_is com.android.chrome && log "  chrome in focus" || log "  WARNING chrome not in focus: $(adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep mCurrentFocus)"
+}
+
+open_termux() {
+  adb shell am start -n com.termux/.app.TermuxActivity >> "$LOG" 2>&1 || \
+    monkey -p com.termux -c android.intent.category.LAUNCHER 1 >> "$LOG" 2>&1
+  sleep 4
+  focus_is com.termux && log "  termux in focus" || log "  WARNING termux not in focus: $(adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep mCurrentFocus)"
+}
 
 STEP_LOG="$REC/steps.txt"
 step() { # step NN label action_function
@@ -62,8 +84,7 @@ step() { # step NN label action_function
 a01() { sleep 2; }
 
 a02() { # Chrome + Google search
-  monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  sleep 6
+  open_chrome
   tap 8 'Accepter et continuer' 'Accept & continue' 'Accept and continue'
   tap 6 'Non merci' 'No thanks'
   urlbar
@@ -74,12 +95,8 @@ a02() { # Chrome + Google search
   sleep 3
 }
 
-a03() { # open the official site, then GitHub
-  tap 25 'termux\.dev'
-  sleep 6
-  if ! tap 15 '^GitHub$' 'GitHub'; then
-    urlbar; typ "https://github.com/termux/termux-app"; enter
-  fi
+a03() { # open the official GitHub repository from the results
+  tap 25 '^Termux - ' 'github\.com.*termux'
   sleep 6
 }
 
@@ -110,14 +127,14 @@ a05() { # install the downloaded APK from chrome://downloads
   tap 8 '^Ouvrir$' '^Open$' '^Terminé$' '^Done$'
   if ! adb shell pm path com.termux 2>/dev/null | tr -d '\r' | grep -q '^package:'; then
     f=$(adb shell ls /sdcard/Download 2>/dev/null | tr -d '\r' | grep universal | head -1)
-    log "  fallback: installing /sdcard/Download/$f with pm"
-    adb shell pm install -r "/sdcard/Download/$f" | tee -a "$LOG"
+    log "  fallback: installing '/sdcard/Download/$f' with pm"
+    [ -n "$f" ] && adb shell pm install -r "/sdcard/Download/$f" | tee -a "$LOG"
   fi
   sleep 2
 }
 
 a06() { # open Termux and let it set up
-  monkey -p com.termux -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  open_termux
   sleep 30
 }
 
@@ -142,7 +159,7 @@ a10() { sleep 2; }
 
 step 01 intro a01
 step 02 chrome-google a02
-step 03 termux-site a03
+step 03 github-repo a03
 step 04 github-download a04
 step 05 install a05
 step 06 open-termux a06
