@@ -42,7 +42,15 @@ sleep 3
 
 # ---- helpers ------------------------------------------------------------------------------
 tap() { python3 scripts/tap.py "$@" >> "$LOG" 2>&1; }
-typ() { adb shell "input text '$(printf '%s' "$1" | sed 's/ /%s/g')'"; sleep 1; }
+typ() { # type in small chunks: fast typing makes Chrome and Termux drop characters
+  local s="$1" i chunk
+  for ((i = 0; i < ${#s}; i += 4)); do
+    chunk="${s:i:4}"
+    adb shell "input text '$(printf '%s' "$chunk" | sed 's/ /%s/g')'"
+    sleep 0.4
+  done
+  sleep 1
+}
 enter() { adb shell input keyevent 66; sleep 1; }
 focus_is() { adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep mCurrentFocus | grep -qi "$1"; }
 urlbar() { tap 10 'url_bar' 'Rechercher ou saisir' 'Search or type' || log "  url bar not found"; }
@@ -61,8 +69,7 @@ open_chrome() {
 }
 
 open_termux() {
-  adb shell am start -n com.termux/.app.TermuxActivity >> "$LOG" 2>&1 || \
-    monkey -p com.termux -c android.intent.category.LAUNCHER 1 >> "$LOG" 2>&1
+  monkey -p com.termux -c android.intent.category.LAUNCHER 1 >> "$LOG" 2>&1
   sleep 4
   focus_is com.termux && log "  termux in focus" || log "  WARNING termux not in focus: $(adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep mCurrentFocus)"
 }
@@ -101,6 +108,7 @@ a03() { # open the official GitHub repository from the results
 }
 
 a04() { # releases page -> universal APK -> download
+  focus_is com.android.chrome || open_chrome
   urlbar
   typ "https://github.com/termux/termux-app/releases/latest"
   enter
@@ -117,6 +125,7 @@ a04() { # releases page -> universal APK -> download
 }
 
 a05() { # install the downloaded APK from chrome://downloads
+  focus_is com.android.chrome || open_chrome
   urlbar
   typ "chrome://downloads"
   enter
