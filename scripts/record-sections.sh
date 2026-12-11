@@ -135,7 +135,7 @@ a04() { # releases page: the page of the latest release, shown without any downl
   urlbar
   typ "https://github.com/termux/termux-app/releases/latest"
   enter
-  NOTAP=1 tap 15 'Assets'
+  NOTAP=1 tap 18 'Latest'
   sleep 2
 }
 
@@ -165,7 +165,7 @@ prewarm_chrome
 section s01 a01 7
 section s02 a02 12
 section s03 a03 10
-section s04 a04 14
+section s04 a04 30
 # install the APK off camera (no download in the video): official file pushed, then installed with adb
 ensure_apk
 ensure_termux
